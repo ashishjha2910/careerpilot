@@ -3,7 +3,7 @@ The database enforces the same lists with CHECK constraints."""
 
 GOAL_STATUSES = ("exploring", "active", "paused", "achieved", "archived")
 GOAL_IMPORTANCE = ("required", "optional")
-# Same scale as profile_skills.proficiency (DEVELOPMENT_STATUS D4).
+# Same scale as profile_skills.proficiency (docs/DEVELOPMENT_STATUS.md D4).
 LEVELS = ("learning", "practical_exposure", "verified")
 
 PATH_STATUSES = ("draft", "active", "paused", "completed", "archived")

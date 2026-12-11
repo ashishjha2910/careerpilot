@@ -1,4 +1,4 @@
-# Security review (Step 9)
+# Security review
 
 Scope: the whole app as of migration `0005_jobpilot`. Threat model: one owner running CareerPilot on their own machine, with ports bound to `127.0.0.1`. The main risks are other sites in the same browser (CSRF, XSS), hostile content pulled into the app (job pages, alert emails, AI output), leaked secrets, and data loss.
 

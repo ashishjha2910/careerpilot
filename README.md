@@ -1,8 +1,11 @@
 # CareerPilot
 
+[![CI](https://github.com/ashishjha2910/careerpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/ashishjha2910/careerpilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A personal, local-first career platform that joins **career development** (goals, skill gaps, learning roadmaps, study tracking) with **job search** (the JobPilot AI module: job discovery, explainable matching, tailored resumes, application tracking). It works without paid AI services. **It never submits an application, sends an email, or changes your skill levels for you.**
 
-> **Status: all 9 CareerPilot steps are built.** Steps 1–6 were verified on the owner's machine; check [`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md) for what has been run where.
+> **Status: feature-complete.** 299 backend tests (unit + PostgreSQL integration) and 71 frontend tests run on every push in GitHub Actions. Build notes are in [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
 >
 > - **Career development:** profile with honest skill levels, career goals, learning roadmaps, Learning Hub, skills assessment, projects & certifications, interview prep.
 > - **JobPilot AI:** job import (pasted text or public career pages), optional read-only Gmail job-alert sync, duplicate detection, explainable matching, Resume Studio (DOCX/PDF), Approval Center and application tracker.
@@ -10,6 +13,19 @@ A personal, local-first career platform that joins **career development** (goals
 > - **Optional AI:** off unless you add an API key. It only suggests resume-summary wording, after you confirm sending each time.
 
 See [`docs/architecture.md`](docs/architecture.md) for the design, data model and security model.
+
+## Engineering highlights
+
+- **Backend:** FastAPI on Python 3.12, SQLAlchemy 2.0, PostgreSQL 16 and Alembic migrations, organised into API, service, repository and integration layers.
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, TanStack Query and Recharts.
+- **Security by design** (full table in [`docs/security-review.md`](docs/security-review.md)):
+  - scrypt password hashing, server-side sessions in an HttpOnly cookie, double-submit CSRF tokens and rate-limited sign-in;
+  - every query scoped to the owner, with other users' records returning 404 so ids can't be probed;
+  - SSRF protection on career-page import: private, loopback and reserved addresses refused on every redirect hop, robots.txt respected;
+  - read-only Gmail access via OAuth with PKCE, with tokens Fernet-encrypted at rest and never returned by the API;
+  - prompt-injection guarding and explicit per-request consent for the optional AI feature;
+  - an audit log of security-relevant actions, and Docker ports bound to `127.0.0.1` only.
+- **Testing and delivery:** unit tests, integration tests against a real PostgreSQL database, frontend component tests, type checking and linting in a GitHub Actions pipeline; Docker Compose for local development; verified backup and restore scripts.
 
 ---
 
@@ -101,10 +117,10 @@ Migrations are additive and run automatically when the backend container starts.
 ```powershell
 docker compose exec backend alembic upgrade head      # apply everything
 docker compose exec backend alembic current           # show the applied revision (expect 0005_jobpilot)
-docker compose exec backend alembic downgrade -1      # roll back the latest migration (keeps Phase 1 data)
+docker compose exec backend alembic downgrade -1      # roll back the latest migration (keeps data from earlier versions)
 ```
 
-Upgrading from JobPilot Phase 1 needs no extra steps: `0002` only adds tables and one column, and existing rows are untouched. `0003` adds project/certification columns and two skill-link tables; existing projects get a status from their end date (completed if set, otherwise in progress), and nothing is deleted. `0004` adds four interview tables; the question catalogue fills itself on first use. `0005` adds the `saved` and `withdrawn` pipeline statuses, an `oauth_states` table for the Gmail sign-in, and two indexes; its downgrade maps those statuses back to `discovered` / `on_hold`.
+Upgrading from an earlier version needs no extra steps: `0002` only adds tables and one column, and existing rows are untouched. `0003` adds project/certification columns and two skill-link tables; existing projects get a status from their end date (completed if set, otherwise in progress), and nothing is deleted. `0004` adds four interview tables; the question catalogue fills itself on first use. `0005` adds the `saved` and `withdrawn` pipeline statuses, an `oauth_states` table for the Gmail sign-in, and two indexes; its downgrade maps those statuses back to `discovered` / `on_hold`.
 
 ## Backup and recovery
 
@@ -128,13 +144,14 @@ Two complementary options:
 ## Project layout
 
 ```
-jobpilot-ai/
+careerpilot/
+  .github/workflows/  CI: backend lint + tests (with PostgreSQL), frontend type check + tests + build
   backend/            FastAPI app (api, core, database, schemas, repositories, services, integrations, workers)
     migrations/       Alembic (0001 = initial schema as reviewable SQL)
     tests/            unit/ (no DB) and integration/ (real PostgreSQL)
   frontend/           React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui + TanStack Query + Recharts
-  docs/               Architecture
-  scripts/            Secrets generator, smoke tests, DB init, backup.sh / restore.sh
+  docs/               Architecture, security review, development notes
+  scripts/            Secrets generator, smoke tests, DB init, backup.sh / restore.sh, verification script
   backups/            Your backups (git-ignored)
   storage/            Private files (resumes, uploads), git-ignored
   docker-compose.yml
@@ -231,4 +248,8 @@ Everything works without these. Add them to `.env` and restart the backend.
 - **Respects sites.** Gmail alerts, official APIs and public pages only. No login, CAPTCHA or access-control bypassing.
 - **AI is optional and supervised.** Off by default. When on, it only suggests wording from your own profile facts, after you confirm sending, and saves nothing by itself.
 
-See [`docs/security-review.md`](docs/security-review.md) for the Step 9 security review.
+See [`docs/security-review.md`](docs/security-review.md) for the full security review.
+
+## License
+
+[MIT](LICENSE) © 2026 Ashish Kumar

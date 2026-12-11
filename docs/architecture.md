@@ -291,7 +291,7 @@ stateDiagram-v2
 
 ## 10. Steps
 
-See `DEVELOPMENT_STATUS.md` for the live status. In summary:
+See [`DEVELOPMENT_STATUS.md`](DEVELOPMENT_STATUS.md) for the live status. In summary:
 
 | Step | Scope |
 |---|---|

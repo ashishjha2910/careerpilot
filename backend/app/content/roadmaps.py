@@ -1,5 +1,5 @@
 """Predefined roadmap templates. Creating a roadmap from one produces a *draft* the user reviews,
-edits and then activates (DEVELOPMENT_STATUS D6).
+edits and then activates (docs/DEVELOPMENT_STATUS.md D6).
 
 Structure: phase -> module -> task. Tasks are (title, task_type, estimated_minutes, [resource keys]).
 `requires` lists module keys this module builds on; the first task of the module then depends on

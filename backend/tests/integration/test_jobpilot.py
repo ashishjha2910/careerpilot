@@ -102,8 +102,10 @@ def test_import_scores_and_explains(auth_client):
 
 
 def test_duplicates_detected_by_text_and_url(auth_client):
-    first = _import(auth_client)
-    again = _import(auth_client, description=JD + "\n")  # same text (whitespace differs) -> same fingerprint
+    # fingerprint() ignores descriptions under 200 normalised characters, so use a full-length posting here.
+    long_jd = JD + "\nAbout the team\n" + "We build and run reliable backend services used by millions of readers every day. " * 3
+    first = _import(auth_client, description=long_jd)
+    again = _import(auth_client, description=long_jd + "\n")  # same text (whitespace differs) -> same fingerprint
     assert again["created"] is False and again["job_id"] == first["job_id"]
 
     a = _import(auth_client, title="SRE", company_name="Beta", url="https://www.linkedin.com/jobs/view/3912345678/?trackingId=x",

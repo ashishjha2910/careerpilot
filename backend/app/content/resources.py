@@ -1,6 +1,6 @@
 """Curated learning resources.
 
-Rules (see DEVELOPMENT_STATUS D8/D9):
+Rules (see docs/DEVELOPMENT_STATUS.md D8/D9):
 - Every URL below was opened and confirmed to be a working page on VERIFIED_ON. None were made up.
 - `cost="free"` is used only where the content was readable without signup or payment when checked
   (public documentation, or freely licensed books). Anything else is "unknown" with a note.
