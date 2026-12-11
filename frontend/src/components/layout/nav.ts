@@ -1,6 +1,7 @@
 import {
   BarChart3,
   BookOpen,
+  BookOpenText,
   Briefcase,
   FolderKanban,
   Gauge,
@@ -30,6 +31,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/goals", label: "Career Goals", icon: Target },
       { to: "/roadmaps", label: "Learning Roadmap", icon: Route },
+      { to: "/lessons", label: "Study Notes", icon: BookOpenText },
       { to: "/learning-hub", label: "Learning Hub", icon: BookOpen },
       { to: "/skills", label: "Skills Assessment", icon: Gauge },
       { to: "/projects", label: "Projects & Certs", icon: FolderKanban },

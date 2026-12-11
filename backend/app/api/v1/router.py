@@ -12,6 +12,7 @@ from app.api.v1.endpoints import (
     interview,
     jobpilot,
     learning,
+    lessons,
     portfolio,
     profile,
     resources,
@@ -28,6 +29,7 @@ api_router.include_router(dashboard.router)
 api_router.include_router(system.router)
 api_router.include_router(careers.router)
 api_router.include_router(learning.router)
+api_router.include_router(lessons.router)
 api_router.include_router(resources.router)
 api_router.include_router(portfolio.router)
 api_router.include_router(interview.router)

@@ -1,5 +1,5 @@
 import {
-  ArrowDown, ArrowUp, CalendarClock, Check, CheckCircle2, Circle, CircleDashed, CircleSlash, Clock, ExternalLink, Flag, Link2,
+  ArrowDown, ArrowUp, BookOpenText, CalendarClock, Check, CheckCircle2, Circle, CircleDashed, CircleSlash, Clock, ExternalLink, Flag, Link2,
   ListTree, Lock, MoreHorizontal, NotebookPen, Pause, Pencil, Play, Plus, Settings2, Timer, Trash2,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -16,8 +16,10 @@ import {
   Progress, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip,
 } from "@/components/ui/misc";
 import { useLearningMutation, useRoadmap, useRoadmapMutation, useRoadmapPlan } from "@/hooks/learning";
+import { useLessons } from "@/pages/lessons/LessonsPage";
 import { formatDate, humanize } from "@/lib/format";
 import { minutesLabel, moveId, studyDaysLabel, TASK_STATUS_LABEL, TASK_TYPE_LABEL } from "@/lib/learning";
+import { buildLessonIndex, findLessonSlug } from "@/lib/lessons";
 import { cn } from "@/lib/utils";
 import { ApiError, errorMessage } from "@/services/api";
 import { roadmapsApi } from "@/services/learningApi";
@@ -267,6 +269,8 @@ function PhaseCard({ phase, index, ctx }: { phase: RoadmapPhase; index: number; 
 
 function ModuleBlock({ module, index, siblings, phaseId, ctx }: { module: RoadmapModule; index: number; siblings: string[]; phaseId: string; ctx: Ctx }) {
   const taskIds = module.tasks.map((t) => t.id);
+  const lessons = useLessons();
+  const lessonSlug = findLessonSlug(buildLessonIndex(lessons.data), module.title, module.topic);
   return (
     <section className="rounded-lg border">
       <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-2">
@@ -274,6 +278,11 @@ function ModuleBlock({ module, index, siblings, phaseId, ctx }: { module: Roadma
           <p className="truncate text-sm font-medium">{module.title}</p>
           <p className="truncate text-xs text-muted-foreground">{module.skill_name ? `Skill: ${module.skill_name} · ` : ""}{module.progress.tasks_completed}/{module.progress.tasks_total} done</p>
         </div>
+        {lessonSlug && (
+          <Button asChild size="sm" variant="outline">
+            <Link to={`/lessons/${lessonSlug}`}><BookOpenText /> Study notes</Link>
+          </Button>
+        )}
         {ctx.editable && (
           <>
             <Button size="icon-sm" variant="ghost" aria-label="Move module up" disabled={index === 0} onClick={() => ctx.reorder("modules", phaseId, siblings, module.id, -1)}><ArrowUp /></Button>

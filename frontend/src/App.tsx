@@ -6,6 +6,8 @@ import { AppLayout } from "@/layouts/AppLayout";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { GoalsPage } from "@/pages/goals/GoalsPage";
 import { LearningHubPage } from "@/pages/hub/LearningHubPage";
+import { LessonPage } from "@/pages/lessons/LessonPage";
+import { LessonsPage } from "@/pages/lessons/LessonsPage";
 import { IntegrationsPage } from "@/pages/IntegrationsPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { OverviewPage } from "@/pages/OverviewPage";
@@ -40,6 +42,8 @@ export default function App() {
         <Route path="roadmaps" element={<RoadmapsPage />} />
         <Route path="roadmaps/:id" element={<RoadmapDetailPage />} />
         <Route path="learning-hub" element={<LearningHubPage />} />
+        <Route path="lessons" element={<LessonsPage />} />
+        <Route path="lessons/:slug" element={<LessonPage />} />
         <Route path="skills" element={<SkillsAssessmentPage />} />
         <Route path="projects" element={<PortfolioPage />} />
         <Route path="interview" element={<InterviewLayout />}>
