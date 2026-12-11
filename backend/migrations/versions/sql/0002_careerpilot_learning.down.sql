@@ -1,0 +1,11 @@
+DROP TABLE IF EXISTS study_sessions;
+DROP TABLE IF EXISTS learning_task_resources;
+DROP TABLE IF EXISTS learning_resources;
+DROP TABLE IF EXISTS learning_task_prerequisites;
+DROP TABLE IF EXISTS learning_tasks;
+DROP TABLE IF EXISTS learning_modules;
+DROP TABLE IF EXISTS learning_phases;
+DROP TABLE IF EXISTS learning_paths;
+DROP TABLE IF EXISTS career_goal_skills;
+DROP TABLE IF EXISTS career_goals;
+ALTER TABLE user_profiles DROP COLUMN IF EXISTS preferred_industries;

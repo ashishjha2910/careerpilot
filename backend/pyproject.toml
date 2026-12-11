@@ -1,0 +1,20 @@
+[project]
+name = "jobpilot-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs a PostgreSQL database (TEST_DATABASE_URL)"]
+
+[tool.ruff]
+line-length = 170
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# One catalogue/template entry per line reads better than wrapped URLs.
+"app/content/*" = ["E501"]
