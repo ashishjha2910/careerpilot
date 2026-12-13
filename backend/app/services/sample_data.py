@@ -86,7 +86,8 @@ def load_sample_data(db: Session, settings: Settings, user_id: uuid.UUID, count:
                 skill_score=Decimal(str(parts["skill"])), experience_score=Decimal(str(parts["experience"])),
                 location_score=Decimal(str(parts["location"])), eligibility_score=Decimal(str(parts["eligibility"])),
                 weights=weights, recommendation=_recommendation(overall, settings),
-                matched_skills=skills[:2], missing_skills=skills[2:3],
+                matched_skills=[{"name": s, "requirement": "mandatory", "level": "practical_exposure"} for s in skills[:2]],
+                missing_skills=[{"name": s, "requirement": "mandatory", "level": None} for s in skills[2:3]],
                 explanation="[Sample data] Randomly generated score for UI development.", model_name="sample",
             ))
             job.status = "recommended" if overall >= settings.match_review_threshold else "discovered"

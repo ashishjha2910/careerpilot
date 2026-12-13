@@ -54,3 +54,16 @@ def test_activity_feed(auth_client):
     auth_client.put("/api/v1/profile", json={"full_name": "New Name"})
     items = auth_client.get("/api/v1/activity").json()
     assert [i["title"] for i in items[:2]] == ["Profile details updated", "Account created"]
+
+
+def test_sample_job_details_load(auth_client):
+    """Regression: sample match data must use the same shape as real matches."""
+    assert auth_client.post("/api/v1/dev/sample-data").status_code == 200
+    jobs = auth_client.get("/api/v1/jobs", params={"page_size": 100}).json()["items"]
+    assert jobs
+    for job in jobs:
+        r = auth_client.get(f"/api/v1/jobs/{job['id']}")
+        assert r.status_code == 200, r.text
+        match = r.json().get("match")
+        if match:
+            assert all(isinstance(s, dict) and "name" in s for s in match["matched"] + match["missing"])
