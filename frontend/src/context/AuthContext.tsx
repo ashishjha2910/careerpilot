@@ -17,6 +17,18 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 export const ME_KEY = ["auth", "me"] as const;
 
+/**
+ * Drop every cached query that belongs to the previous user, but keep the
+ * `auth` queries mounted. `queryClient.clear()` would also remove the active
+ * `["auth","me"]` query, detaching the AuthProvider's observer so a following
+ * `setQueryData` never reaches it — the user stayed on the login page until a
+ * full reload.
+ */
+function resetUserData(qc: ReturnType<typeof useQueryClient>, user: User | null) {
+  qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
+  qc.setQueryData(ME_KEY, user);
+}
+
 async function fetchMe(): Promise<User | null> {
   try {
     return await authApi.me();
@@ -32,15 +44,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const user = await authApi.login(email, password);
-    qc.clear();
-    qc.setQueryData(ME_KEY, user);
+    resetUserData(qc, user);
     return user;
   }, [qc]);
 
   const register = useCallback(async (fullName: string, email: string, password: string) => {
     const user = await authApi.register(fullName, email, password);
-    qc.clear();
-    qc.setQueryData(ME_KEY, user);
+    resetUserData(qc, user);
+    void qc.invalidateQueries({ queryKey: ["auth", "setup"] });
     return user;
   }, [qc]);
 
@@ -48,8 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } finally {
-      qc.clear();
-      qc.setQueryData(ME_KEY, null);
+      resetUserData(qc, null);
     }
   }, [qc]);
 
