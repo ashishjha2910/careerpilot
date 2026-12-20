@@ -111,6 +111,28 @@ Resolved for automated tests: on 2026-12-05 the full backend suite (234 tests) a
 
 ## 4. Step log
 
+### Completion pass, 2026-12-20
+
+A full browser walkthrough (Playwright, fresh account, every page plus every detail page with realistic data, and the
+flows in section 5 driven through the UI), followed by fixes for everything it and the known-limitations list turned up.
+
+| Change | Why | Tests |
+|---|---|---|
+| Sign-in / sign-up now land on the dashboard | `AuthContext` called `queryClient.clear()`, which detached the `["auth","me"]` observer, so the login page stayed up until a reload | `AuthContext.test.tsx` (fails on the old code) |
+| Sample-job detail pages load | Sample data stored matched/missing skills as strings; the API expects `{name, requirement, level}` | `test_sample_job_details_load` |
+| Page import and link checks connect to the checked IP | Closes the DNS-rebinding window; TLS still verifies the hostname | `test_url_pinning.py` (incl. a local TLS server) |
+| Rate limits in PostgreSQL (migration 0006) | Survive restarts, shared across workers, advisory-locked, in-memory fallback | `test_rate_limit_persistent.py`, `test_0006_*` |
+| Gmail sync in the background | `POST /sync` returns 202; `GET /syncs/{id}` is polled; a crash marks the run failed | Gmail tests in `test_jobpilot.py`, `jobpilotApi.test.ts` |
+| Encrypted backups; scripts executable | `--encrypt` / `BACKUP_PASSPHRASE`; the `.sh` files lacked the executable bit, so `./scripts/backup.sh` failed with "Permission denied" | `test_backup_scripts.py` (real scripts, fake docker) |
+| Dependency audit job in CI | `pip-audit` + `npm audit`, on push and weekly | CI |
+| Today's plan counts time already logged today | Logging an hour no longer leaves a full hour planned for today | `test_planning.py`, `test_todays_plan_shrinks_after_logging_time_today` |
+| Repeated roadmap positions renumbered (migration 0007) | Repairs lists saved before the `_next_order` fix without moving anything | `test_0007_*` |
+| Optional AI feedback on mock-interview answers | Was deferred in Step 6; consent-gated, after reveal, nothing saved | `test_ai_feedback_*`, `AiFeedback.test.tsx` |
+| Warnings and a stray backup file removed | `httpx2`, Alembic `path_separator`; `api.test.ts.before-fix` | — |
+
+Totals after this pass: 338 backend tests, 86 frontend tests, type check and production build clean, `ruff` clean,
+`pip-audit` and `npm audit` clean.
+
 ### Steps 7–9, built 2026-12-05 → 2026-12-11
 
 **Decisions**
@@ -224,7 +246,7 @@ Resolved for automated tests: on 2026-12-05 the full backend suite (234 tests) a
 
 #### Step 6 known limitations
 
-- **No AI feedback.** No LLM client exists yet; the optional AI mock interview is deferred until an integration is configured safely (Step 7 or later).
+- **No AI feedback.** *Resolved 2026-12-20:* optional, consent-gated AI feedback on written mock answers is available after the reference is revealed.
 - **Distractor quality.** In several multiple-choice questions the correct option is noticeably more detailed than the wrong ones. Shuffling hides position, not wording; the content should be reviewed and distractors tightened over time.
 - **Catalogue size.** 105 questions is a solid start, not exhaustive. Some featured topics have only 1–2 questions (for example Azure, Edge delivery, Zero trust), so topic-level stats need repeat practice to reach the 5-answer threshold.
 - **No custom questions** yet; the schema supports them later via a non-curated source.
@@ -323,19 +345,20 @@ Resolved for automated tests: on 2026-12-05 the full backend suite (234 tests) a
 - Learning-mode **sample data** isn't seeded yet (Settings sample data still covers job-search tables only). The templates give a realistic start in two clicks.
 - **AI roadmap suggestions** (LLM) are not built; "from goal gaps" is deterministic. LLM features are optional and come in Step 7.
 - **Assessment status** in the gap table shows "Not assessed" until Step 6 adds quizzes.
-- Daily plan is recomputed from remaining work starting today; minutes already logged today don't shrink today's capacity.
 - Drag-and-drop reordering is not implemented; move up/down buttons are.
 - Link checks run from your machine on request; there's no background re-checking.
 
 ### Next step
 
-All nine steps are built. Next: run `verify-steps-7-9.sh` and the browser walkthrough below, then fix anything that fails.
+All nine steps are built and the browser walkthrough is done (see "Completion pass, 2026-12-20"). Next ideas, none
+required: learning-mode sample data, drag-and-drop reordering, scheduled link re-checks, and a real job queue if the app
+ever runs for more than one user.
 
 ## 5. How to verify (run on your machine)
 
 ```bash
 docker compose up --build -d
-docker compose exec backend alembic current          # expect 0005_jobpilot (head)
+docker compose exec backend alembic current          # expect 0007_renumber_positions (head)
 docker compose exec backend pytest -q --tb=short     # unit + integration (uses jobpilot_test; don't run two at once)
 docker compose exec frontend npm test
 docker compose exec frontend npm run typecheck

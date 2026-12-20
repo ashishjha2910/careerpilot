@@ -10,7 +10,7 @@ fail() { printf '  \033[31m✗\033[0m %s\n' "$1"; exit 1; }
 echo "JobPilot smoke test"
 body=$(curl -fsS "$API/api/v1/health") || fail "backend not reachable at $API"
 echo "$body" | grep -q '"status":"ok"' && pass "backend healthy" || fail "backend degraded: $body"
-echo "$body" | grep -q '"migration_revision":"0005_jobpilot"' && pass "database migrated" || fail "migrations not applied: $body"
+echo "$body" | grep -q '"migration_revision":"0007_renumber_positions"' && pass "database migrated" || fail "migrations not applied: $body"
 
 curl -fsS "$WEB/" | grep -q '<div id="root">' && pass "frontend serving at $WEB" || fail "frontend not reachable at $WEB"
 proxied=$(curl -fsS "$WEB/api/v1/health") || fail "frontend -> backend proxy failed"

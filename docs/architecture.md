@@ -38,7 +38,7 @@ flowchart LR
   INT --> JOBS
 ```
 
-All boxes are built (Steps 1–9). Gmail sync is started by you (Sync Gmail), so there is no background scheduler; matching is deterministic and the AI box is optional.
+All boxes are built (Steps 1–9). Gmail sync is started by you (Sync Gmail) and then runs as a background task in the API process while the UI polls its progress; there is no scheduler. Matching is deterministic and the AI box is optional.
 
 ## 2. Key decisions
 
@@ -53,7 +53,7 @@ All boxes are built (Steps 1–9). Gmail sync is started by you (Sync Gmail), so
 | Frontend ↔ API | Vite dev proxy on `/api` (same origin) | First-party cookies, no CORS credential headaches. |
 | Enum-like columns | `VARCHAR` + `CHECK` constraints | Adding a status later is a one-line migration (no `ALTER TYPE`). |
 | Migrations | Plain SQL files run by Alembic (`0001`, `0002`, …), additive, each with a tested downgrade | Reviewable DDL, verifiable on PostgreSQL directly. Tests check that models and schema agree. |
-| Scheduling | None: Gmail sync and link checks run when you ask | Nothing runs unattended; add a scheduler only if a real need appears. |
+| Scheduling | None: Gmail sync and link checks run when you ask (sync finishes in a background task so the request returns at once) | Nothing runs unattended; add a scheduler only if a real need appears. |
 | Sample data | `is_sample` flag on jobs/resumes/applications/profiles, dev-only endpoints | Sample data is always labelled and removable in one action. |
 
 ## 3. Backend layout
@@ -61,7 +61,7 @@ All boxes are built (Steps 1–9). Gmail sync is started by you (Sync Gmail), so
 ```
 backend/app/
   api/            HTTP layer: routers (api/v1/endpoints), dependencies (auth, CSRF, DB session)
-  core/           config, security primitives, logging, errors, rate limiting, SSRF guard, text utils
+  core/           config, security primitives, logging, errors, rate limiting, SSRF guard (with IP pinning), text utils
   database/       SQLAlchemy Base, engine/session, models/ (one module per domain)
   schemas/        Pydantic request/response models (requests reject unknown fields)
   repositories/   Data access (queries only, no business rules)
@@ -128,7 +128,7 @@ Honesty is enforced in the schema, not just the UI:
 | Password hashing (scrypt), password policy | `core/security.py`, `schemas/auth.py` |
 | Server-side sessions, revocation, sliding activity | `services/auth.py`, `sessions` table |
 | CSRF on unsafe methods | `api/deps.py::get_current` |
-| Login rate limiting (per IP, sliding window) + `Retry-After` | `core/rate_limit.py` |
+| Login rate limiting (per IP, sliding window, stored in PostgreSQL so it survives restarts) + `Retry-After` | `core/rate_limit.py` |
 | Constant-ish timing for unknown emails | `security.dummy_verify` |
 | Input validation, unknown fields rejected, URL schemes restricted | `schemas/*` |
 | Ownership checks on every row (queries scoped by profile/user) | `repositories/*` (tested: another user gets 404) |

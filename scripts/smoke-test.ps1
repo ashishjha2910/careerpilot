@@ -10,7 +10,7 @@ function Fail($m) { Write-Host "  [FAIL] $m" -ForegroundColor Red; exit 1 }
 Write-Host "JobPilot smoke test"
 try { $h = Invoke-RestMethod "$Api/api/v1/health" } catch { Fail "backend not reachable at $Api" }
 if ($h.status -eq "ok") { Pass "backend healthy" } else { Fail "backend degraded" }
-if ($h.migration_revision -eq "0005_jobpilot") { Pass "database migrated" } else { Fail "migrations not applied" }
+if ($h.migration_revision -eq "0007_renumber_positions") { Pass "database migrated" } else { Fail "migrations not applied" }
 
 try { $page = Invoke-WebRequest "$Web/" -UseBasicParsing } catch { Fail "frontend not reachable at $Web" }
 if ($page.Content -match '<div id="root">') { Pass "frontend serving at $Web" } else { Fail "unexpected frontend response" }

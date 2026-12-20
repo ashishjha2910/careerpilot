@@ -5,12 +5,12 @@
 
 A personal, local-first career platform that joins **career development** (goals, skill gaps, learning roadmaps, study tracking) with **job search** (the JobPilot AI module: job discovery, explainable matching, tailored resumes, application tracking). It works without paid AI services. **It never submits an application, sends an email, or changes your skill levels for you.**
 
-> **Status: feature-complete.** 299 backend tests (unit + PostgreSQL integration) and 71 frontend tests run on every push in GitHub Actions. Build notes are in [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
+> **Status: feature-complete and browser-tested.** 338 backend tests (unit + PostgreSQL integration) and 86 frontend tests run on every push in GitHub Actions, plus a weekly dependency audit. Build notes are in [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
 >
-> - **Career development:** profile with honest skill levels, career goals, learning roadmaps, Learning Hub, skills assessment, projects & certifications, interview prep.
+> - **Career development:** profile with honest skill levels, career goals, learning roadmaps with built-in Study Notes (lessons and quizzes for every roadmap module), Learning Hub, skills assessment, projects & certifications, interview prep.
 > - **JobPilot AI:** job import (pasted text or public career pages), optional read-only Gmail job-alert sync, duplicate detection, explainable matching, Resume Studio (DOCX/PDF), Approval Center and application tracker.
 > - **Analytics:** learning and job-search activity over 7 / 30 / 90 / 365 days or a custom range.
-> - **Optional AI:** off unless you add an API key. It only suggests resume-summary wording, after you confirm sending each time.
+> - **Optional AI:** off unless you add an API key. It can suggest resume-summary wording, explain part of a lesson, or give feedback on a mock-interview answer, each time only after you confirm what is sent.
 
 See [`docs/architecture.md`](docs/architecture.md) for the design, data model and security model.
 
@@ -19,13 +19,13 @@ See [`docs/architecture.md`](docs/architecture.md) for the design, data model an
 - **Backend:** FastAPI on Python 3.12, SQLAlchemy 2.0, PostgreSQL 16 and Alembic migrations, organised into API, service, repository and integration layers.
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, TanStack Query and Recharts.
 - **Security by design** (full table in [`docs/security-review.md`](docs/security-review.md)):
-  - scrypt password hashing, server-side sessions in an HttpOnly cookie, double-submit CSRF tokens and rate-limited sign-in;
+  - scrypt password hashing, server-side sessions in an HttpOnly cookie, double-submit CSRF tokens and rate-limited sign-in (limits stored in PostgreSQL, so they survive restarts);
   - every query scoped to the owner, with other users' records returning 404 so ids can't be probed;
-  - SSRF protection on career-page import: private, loopback and reserved addresses refused on every redirect hop, robots.txt respected;
+  - SSRF protection on career-page import and link checks: private, loopback and reserved addresses refused on every redirect hop, the connection pinned to the checked IP (no DNS rebinding), robots.txt respected;
   - read-only Gmail access via OAuth with PKCE, with tokens Fernet-encrypted at rest and never returned by the API;
-  - prompt-injection guarding and explicit per-request consent for the optional AI feature;
+  - prompt-injection guarding and explicit per-request consent for every optional AI feature;
   - an audit log of security-relevant actions, and Docker ports bound to `127.0.0.1` only.
-- **Testing and delivery:** unit tests, integration tests against a real PostgreSQL database, frontend component tests, type checking and linting in a GitHub Actions pipeline; Docker Compose for local development; verified backup and restore scripts.
+- **Testing and delivery:** unit tests, integration tests against a real PostgreSQL database, frontend component tests, type checking, linting and a `pip-audit` / `npm audit` job in GitHub Actions; Docker Compose for local development; verified backup and restore scripts with optional encryption.
 
 ---
 
@@ -116,7 +116,7 @@ Migrations are additive and run automatically when the backend container starts.
 
 ```powershell
 docker compose exec backend alembic upgrade head      # apply everything
-docker compose exec backend alembic current           # show the applied revision (expect 0005_jobpilot)
+docker compose exec backend alembic current           # show the applied revision (expect 0007_renumber_positions)
 docker compose exec backend alembic downgrade -1      # roll back the latest migration (keeps data from earlier versions)
 ```
 
@@ -134,12 +134,15 @@ Two complementary options:
 # -> backups/careerpilot-YYYYmmdd-HHMMSS.dump            (PostgreSQL, custom format, verified readable)
 # -> backups/careerpilot-YYYYmmdd-HHMMSS.storage.tar.gz  (exported resumes in storage/)
 
-./scripts/restore.sh backups/careerpilot-YYYYmmdd-HHMMSS.dump
+./scripts/backup.sh --encrypt      # or set BACKUP_PASSPHRASE in .env
+# -> the same two files encrypted (AES-256, openssl), ending in .enc; plain copies are removed after a check
+
+./scripts/restore.sh backups/careerpilot-YYYYmmdd-HHMMSS.dump        # or ...dump.enc (asks for the passphrase)
 # checks the dump, takes a safety backup of the current data, asks you to type RESTORE,
 # stops the API, restores in one transaction, extracts the matching storage archive, restarts the API
 ```
 
-`backups/` is git-ignored and created with private permissions. Keep a copy of `.env` too: without `TOKEN_ENCRYPTION_KEY`, stored Gmail tokens can't be decrypted (you'd just reconnect Gmail). Test a restore occasionally.
+`backups/` is git-ignored and created with private permissions. Encrypt backups you copy off the machine, and keep the passphrase somewhere safe: without it an encrypted backup can't be restored. Keep a copy of `.env` too: without `TOKEN_ENCRYPTION_KEY`, stored Gmail tokens can't be decrypted (you'd just reconnect Gmail). Test a restore occasionally.
 
 ## Project layout
 
@@ -185,7 +188,9 @@ All under `/api/v1`. Interactive docs at `/api/docs`.
 | GET | `/roadmaps/{id}/plan?days=14` | Estimated daily / weekly / monthly plan and milestones |
 | POST | `/roadmaps/{id}/reorder`, `/roadmaps/{id}/phases`, `/roadmap-phases/{id}/modules`, `/roadmap-modules/{id}/tasks` | Structure editing |
 | POST / PUT | `/roadmap-tasks/{id}/status`, `/notes`, `/prerequisites` | Complete, skip, defer, notes, dependencies |
-| GET | `/learning/today`, `/learning/dashboard` | Today's plan, streak, learning widgets |
+| GET | `/learning/today`, `/learning/dashboard` | Today's plan (time already logged today counts against it), streak, learning widgets |
+| GET | `/lessons`, `/lessons/{slug}` | Built-in Study Notes in roadmap order, and one lesson as Markdown |
+| POST | `/lessons/{slug}/explain` | Optional AI explanation of part of a lesson (needs consent; nothing saved) |
 | GET / POST / DELETE | `/study-sessions` | Recorded study time |
 | GET / POST / PUT / PATCH / DELETE | `/resources`, `/resources/{id}`, `/resources/{id}/check-link` | Learning Hub library |
 | GET / POST | `/resources/catalog`, `/resources/catalog/{key}` | Curated, link-checked official resources |
@@ -204,6 +209,7 @@ All under `/api/v1`. Interactive docs at `/api/docs`.
 | GET | `/interview/sessions/{id}` | A session; answers only after it's finished (or per question after reveal for flashcards/mock) |
 | POST | `/interview/sessions/{id}/answers` | Save answers (repeatable; rejected after a deadline) |
 | POST | `/interview/sessions/{id}/questions/{question_id}/reveal` | Reveal one expected answer (flashcards and mock interviews only) |
+| POST | `/interview/sessions/{id}/questions/{question_id}/ai-feedback` | Optional AI coaching on a written mock answer, after the reveal (needs consent; nothing saved) |
 | POST | `/interview/sessions/{id}/submit` | Finish; the server scores it (idempotent) |
 | POST | `/interview/sessions/{id}/abandon` | Stop without scoring |
 | GET | `/interview/attempts` | Practice history per question |
@@ -214,7 +220,9 @@ All under `/api/v1`. Interactive docs at `/api/docs`.
 | PUT | `/jobs/{id}/status` | Save, put on hold, or return to the inventory |
 | POST | `/jobs/rescore` | Recalculate all matches after profile changes |
 | GET | `/integrations/gmail` | Gmail connection state and sync history (never tokens) |
-| POST | `/integrations/gmail/connect` · `/disconnect` · `/sync` | Read-only Google sign-in (PKCE), disconnect + revoke, scan recent alert emails |
+| POST | `/integrations/gmail/connect` · `/disconnect` | Read-only Google sign-in (PKCE), disconnect + revoke |
+| POST | `/integrations/gmail/sync` | Start scanning recent alert emails; returns `202` and runs in the background |
+| GET | `/integrations/gmail/syncs/{id}` | Progress and result of one sync (the UI polls this) |
 | GET / POST | `/resumes` | List; generate from your profile (optionally tailored to a job) |
 | GET / PUT / DELETE | `/resumes/{id}` | Read with keyword check; edit (only profile skills at practical level or better); delete |
 | GET | `/resumes/{id}/download?format=pdf\|docx` | Download (ownership-checked; no file paths exposed) |
@@ -236,7 +244,8 @@ Everything works without these. Add them to `.env` and restart the backend.
 |---|---|---|
 | Gmail job alerts | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (OAuth "Web application" client, Gmail API enabled, redirect URI `http://localhost:8000/api/v1/integrations/gmail/callback`, your account added as a test user) | Google Cloud Console |
 | Gmail job alerts | `TOKEN_ENCRYPTION_KEY` (encrypts stored tokens) | `python scripts/generate_secrets.py` |
-| AI suggestions | `LLM_PROVIDER` (`anthropic` or `openai`), `LLM_API_KEY`, optional `LLM_MODEL` | Your AI provider |
+| AI suggestions, lesson explanations, interview feedback | `LLM_PROVIDER` (`anthropic` or `openai`), `LLM_API_KEY`, optional `LLM_MODEL` | Your AI provider |
+| Encrypted backups | `BACKUP_PASSPHRASE` (12+ characters), or run `./scripts/backup.sh --encrypt` | You choose it |
 
 ## Principles
 
@@ -246,7 +255,7 @@ Everything works without these. Add them to `.env` and restart the backend.
 - **No invented links or prices.** Curated resources were opened and checked; "free" is only shown when someone verified it.
 - **Never pretends.** No fake integration states, no hardcoded stats, sample data always labelled.
 - **Respects sites.** Gmail alerts, official APIs and public pages only. No login, CAPTCHA or access-control bypassing.
-- **AI is optional and supervised.** Off by default. When on, it only suggests wording from your own profile facts, after you confirm sending, and saves nothing by itself.
+- **AI is optional and supervised.** Off by default. When on, it only rewords your own profile facts, explains lessons or coaches a practice answer, after you confirm sending each time, and saves nothing by itself.
 
 See [`docs/security-review.md`](docs/security-review.md) for the full security review.
 

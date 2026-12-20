@@ -25,14 +25,14 @@ wait_healthy() {
 
 check_revision() {
   local out; out="$(docker compose exec -T backend alembic current 2>&1)"; echo "$out"
-  grep -q "0005_jobpilot (head)" <<<"$out"
+  grep -q "0007_renumber_positions (head)" <<<"$out"
 }
 
 step "Containers up" docker compose up -d
 # The backend applies migrations when it starts, so restart it to pick up 0005.
 step "Restart backend (runs alembic upgrade head)" docker compose restart backend
 step "API healthy" wait_healthy
-step "Migration at head (0005_jobpilot)" check_revision
+step "Migration at head (0007_renumber_positions)" check_revision
 step "Backend: new Step 7–8 tests" docker compose exec -T backend pytest -q -p no:cacheprovider \
   tests/unit/test_jobpilot_core.py tests/unit/test_jobpilot_schemas.py \
   tests/integration/test_jobpilot.py tests/integration/test_analytics.py tests/integration/test_schema.py tests/integration/test_health.py
