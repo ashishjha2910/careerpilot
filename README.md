@@ -52,6 +52,15 @@ The backend applies database migrations automatically on start. Then open **http
 
 To try the dashboard with data: **Settings → Sample data → Load sample data**. Sample rows are flagged in the database, labelled "Sample" in the UI, and removed with one click.
 
+### Everyday start on Windows (double-click)
+
+After the first setup above, you don't need a terminal:
+
+- **`Start CareerPilot.cmd`**: starts Docker if needed (Docker Desktop, or the Docker service in WSL), brings the stack up, waits until it's ready and opens http://localhost:5173.
+- **`Stop CareerPilot.cmd`**: stops the containers. Your data is kept.
+
+Tip: right-click `Start CareerPilot.cmd` → *Show more options* → *Send to* → *Desktop (create shortcut)*. On macOS/Linux use `bash scripts/start.sh` and `bash scripts/stop.sh`.
+
 ### Verify the stack
 
 ```powershell
