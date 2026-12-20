@@ -96,6 +96,27 @@ def test_0006_downgrade_removes_only_rate_limit_table(engine):
     assert "rate_limit_hits" in inspect(engine).get_table_names()
 
 
+def test_0007_renumbers_repeated_positions_without_reordering(engine):
+    cfg = alembic_config()
+    command.downgrade(cfg, "0006_rate_limits")
+    with engine.begin() as conn:
+        uid = conn.execute(text("INSERT INTO users (email, password_hash, full_name) VALUES ('r@b.co','x','R') RETURNING id")).scalar()
+        path = conn.execute(text("INSERT INTO learning_paths (user_id, title) VALUES (:u, 'Old custom roadmap') RETURNING id"),
+                            {"u": uid}).scalar()
+        # Three phases saved at position 0 by the old bug, plus one at 5: shown in (sort_order, id) order.
+        for title, pos in [("A", 0), ("B", 0), ("C", 0), ("D", 5)]:
+            conn.execute(text("INSERT INTO learning_phases (path_id, title, sort_order) VALUES (:p, :t, :s)"),
+                         {"p": path, "t": title, "s": pos})
+        shown_before = [r[0] for r in conn.execute(text(
+            "SELECT title FROM learning_phases WHERE path_id = :p ORDER BY sort_order, id::text"), {"p": path})]
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT title, sort_order FROM learning_phases WHERE path_id = :p ORDER BY sort_order"),
+                            {"p": path}).all()
+    assert [r.sort_order for r in rows] == [0, 1, 2, 3]
+    assert [r.title for r in rows] == shown_before
+
+
 def test_reference_sources_seeded(engine):
     with engine.connect() as conn:
         keys = {r[0] for r in conn.execute(text("SELECT key FROM job_sources"))}
