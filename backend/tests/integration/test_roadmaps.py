@@ -132,6 +132,21 @@ def test_study_time_tracks_actuals_and_never_promotes_skills(auth_client):
     assert auth_client.delete(f"/api/v1/study-sessions/{sessions[0]['id']}").status_code == 204
 
 
+def test_todays_plan_shrinks_after_logging_time_today(auth_client):
+    rm = _template(auth_client, "backend_python")
+    auth_client.put(f"/api/v1/roadmaps/{rm['id']}", json={"title": rm["title"], "hours_per_week": 7,
+                                                          "study_days": [1, 2, 3, 4, 5, 6, 7]})  # 60 min every day
+    auth_client.post(f"/api/v1/roadmaps/{rm['id']}/actions/activate")
+    before = sum(p["minutes"] for p in auth_client.get("/api/v1/learning/today").json()["planned"])
+    assert before == 60
+    task = _tasks(rm)[0]
+    auth_client.post("/api/v1/study-sessions", json={"task_id": task["id"], "duration_minutes": 40,
+                                                     "started_at": datetime.now(UTC).isoformat()})
+    after = auth_client.get("/api/v1/learning/today").json()
+    assert sum(p["minutes"] for p in after["planned"]) == 20  # 60 - 40 already done today
+    assert after["minutes_logged_today"] >= 40  # the dashboard total is unaffected
+
+
 def test_roadmap_from_goal_gaps(auth_client):
     g = auth_client.post("/api/v1/career-goals", json={"title": "Cloud Engineer", "skills": [
         {"skill_name": "AWS", "required_level": "practical_exposure"}, {"skill_name": "Linux", "required_level": "verified"}]}).json()

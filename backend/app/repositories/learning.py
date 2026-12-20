@@ -123,6 +123,18 @@ class LearningRepository:
         )
         return {tid: int(total) for tid, total in rows}
 
+    def task_minutes_between(self, task_ids: Iterable[uuid.UUID], start: datetime, end: datetime) -> int:
+        """Study minutes logged against these tasks with started_at in [start, end)."""
+        ids = list(task_ids)
+        if not ids:
+            return 0
+        total = self.db.scalar(
+            select(func.coalesce(func.sum(StudySession.duration_minutes), 0))
+            .where(StudySession.user_id == self.user_id, StudySession.task_id.in_(ids),
+                   StudySession.started_at >= start, StudySession.started_at < end)
+        )
+        return int(total or 0)
+
     def spent_by_path(self) -> dict[uuid.UUID, int]:
         rows = self.db.execute(
             select(StudySession.path_id, func.sum(StudySession.duration_minutes))

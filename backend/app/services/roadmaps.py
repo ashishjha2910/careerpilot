@@ -165,8 +165,14 @@ class RoadmapService:
                      spent_minutes=spent.get(t.id, 0), is_milestone=t.is_milestone)
             for i, (_, _, t) in enumerate(items)
         ]
-        start = max(self.today(), path.start_date or self.today())
-        plan = build_plan(ptasks, hours_per_week=float(path.hours_per_week), study_days=path.study_days, start=start)
+        today = self.today()
+        start = max(today, path.start_date or today)
+        used_today = 0
+        if start == today:
+            day_start = datetime.combine(today, datetime.min.time(), tzinfo=self.tz)
+            used_today = self.repo.task_minutes_between((t.id for _, _, t in items), day_start, day_start + timedelta(days=1))
+        plan = build_plan(ptasks, hours_per_week=float(path.hours_per_week), study_days=path.study_days, start=start,
+                          start_day_used_minutes=used_today)
         return items, spent, ptasks, plan
 
     @staticmethod

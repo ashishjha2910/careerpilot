@@ -117,3 +117,23 @@ def test_cycle_detection():
 def test_blocked_by():
     t = T("x", prerequisites=frozenset({"a", "b"}))
     assert blocked_by(t, {"a": "completed", "b": "todo"}) == ["b"]
+
+
+def test_time_already_logged_today_comes_off_todays_budget():
+    tasks = [T("a", 120, 0), T("b", 120, 1)]
+    plan = build_plan(tasks, hours_per_week=10, study_days=WEEKDAYS, start=MON, start_day_used_minutes=90)  # 120/day
+    assert plan.days[MON] == [("a", 30)]  # 120 - 90 left today
+    assert plan.days[MON + timedelta(days=1)] == [("a", 90), ("b", 30)]  # later days get the full budget
+
+
+def test_logging_more_than_a_day_leaves_nothing_for_today():
+    plan = build_plan([T("a", 120)], hours_per_week=10, study_days=WEEKDAYS, start=MON, start_day_used_minutes=500)
+    assert MON not in plan.days
+    assert plan.scheduled["a"].start == MON + timedelta(days=1)
+
+
+def test_used_minutes_only_apply_to_the_start_day_when_it_is_a_study_day():
+    sat = MON + timedelta(days=5)
+    plan = build_plan([T("a", 60)], hours_per_week=10, study_days=WEEKDAYS, start=sat, start_day_used_minutes=120)
+    assert plan.scheduled["a"].start == MON + timedelta(days=7)
+    assert plan.days[MON + timedelta(days=7)] == [("a", 60)]

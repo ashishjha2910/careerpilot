@@ -70,10 +70,14 @@ def build_plan(
     hours_per_week: float,
     study_days: Iterable[int],
     start: date,
+    start_day_used_minutes: int = 0,
 ) -> Plan:
     """Greedy list-scheduling: each study day is filled with the earliest (by roadmap order) task
     whose prerequisites are finished and whose deferral date has passed. Tasks may span days.
-    Deferred tasks without a date go after everything else."""
+    Deferred tasks without a date go after everything else.
+
+    `start_day_used_minutes` is study time already logged on the start day (today); it comes off that
+    day's budget, so logging an hour today doesn't leave a full day's plan still showing for today."""
     study = {d for d in study_days if 1 <= d <= 7}
     capacity = daily_capacity(hours_per_week, study)
     all_tasks = {t.id: t for t in tasks}
@@ -107,7 +111,7 @@ def build_plan(
     current: Hashable | None = None
     for _ in range(MAX_PLAN_DAYS):
         if day.isoweekday() in study:
-            budget = capacity
+            budget = capacity if day != start else max(0, capacity - max(start_day_used_minutes, 0))
             waiting: list = []
             while budget > 0:
                 if current is None:
