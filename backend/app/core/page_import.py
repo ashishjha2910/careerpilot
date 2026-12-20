@@ -12,8 +12,6 @@ from __future__ import annotations
 
 import json
 import re
-import urllib.error
-import urllib.request
 import urllib.robotparser
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -21,14 +19,15 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from app.core.jobtext import detect_source, html_to_text
-from app.core.url_safety import Resolver, UnsafeURLError, _default_resolver, validate_public_url
+from app.core.url_safety import Resolver, UnsafeURLError, _default_resolver, pinned_request, resolve_public_url, validate_public_url
 
 USER_AGENT = "CareerPilot/1.0 (personal job tracker; single user)"
 MAX_BYTES = 2_000_000
 MAX_REDIRECTS = 4
 TIMEOUT = 10
 
-Fetcher = Callable[[str], tuple[int, dict[str, str], bytes]]
+# fetch(url, ip): request `url` over a connection to the already-validated `ip`.
+Fetcher = Callable[[str, str], tuple[int, dict[str, str], bytes]]
 
 
 class ImportBlocked(Exception):
@@ -48,33 +47,22 @@ class PageJob:
     raw: dict = field(default_factory=dict)
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
-_opener = urllib.request.build_opener(_NoRedirect)
-
-
-def default_fetch(url: str) -> tuple[int, dict[str, str], bytes]:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml,text/plain"})
+def default_fetch(url: str, ip: str) -> tuple[int, dict[str, str], bytes]:
     try:
-        with _opener.open(req, timeout=TIMEOUT) as resp:
-            return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read(MAX_BYTES + 1)
-    except urllib.error.HTTPError as e:
-        return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
-        raise ImportBlocked(f"Couldn't connect to the site ({getattr(e, 'reason', e)}).") from e
+        return pinned_request(url, ip, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml,text/plain"},
+                              timeout=TIMEOUT, max_bytes=MAX_BYTES + 1)
+    except OSError as e:
+        raise ImportBlocked(f"Couldn't connect to the site ({e}).") from e
 
 
 def _get(url: str, fetch: Fetcher, resolver: Resolver) -> tuple[str, dict[str, str], bytes]:
     current = url
     for _ in range(MAX_REDIRECTS + 1):
         try:
-            validate_public_url(current, resolver)
+            ip = resolve_public_url(current, resolver)
         except UnsafeURLError as e:
             raise ImportBlocked(f"This address can't be imported: {e}") from e
-        status, headers, body = fetch(current)
+        status, headers, body = fetch(current, ip)
         if status in (301, 302, 303, 307, 308) and headers.get("location"):
             current = urljoin(current, headers["location"])
             continue

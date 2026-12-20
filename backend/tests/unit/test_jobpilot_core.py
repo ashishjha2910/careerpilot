@@ -181,7 +181,7 @@ POSTING = {"@context": "https://schema.org", "@type": "JobPosting", "title": "Pl
 def _fetcher(routes: dict):
     calls = []
 
-    def fetch(url):
+    def fetch(url, ip=None):
         calls.append(url)
         return routes.get(url, (404, {}, b""))
     fetch.calls = calls

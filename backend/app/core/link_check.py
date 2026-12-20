@@ -7,12 +7,11 @@ Each redirect hop is re-validated against app.core.url_safety before it is follo
 from __future__ import annotations
 
 import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urljoin
 
-from app.core.url_safety import Resolver, UnsafeURLError, _default_resolver, validate_public_url
+from app.core.url_safety import Resolver, UnsafeURLError, _default_resolver, pinned_request, resolve_public_url
 
 MAX_REDIRECTS = 4
 TIMEOUT_SECONDS = 8
@@ -27,25 +26,14 @@ class LinkResult:
     detail: str
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):  # noqa: D401 - we follow redirects ourselves
-        return None
+# fetch(url, method, ip): one request over a connection to the already-validated `ip`.
+Fetcher = Callable[[str, str, str], tuple[int, str | None]]
 
 
-_opener = urllib.request.build_opener(_NoRedirect)
-
-Fetcher = Callable[[str, str], tuple[int, str | None]]
-
-
-def _fetch(url: str, method: str) -> tuple[int, str | None]:
-    req = urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
-    try:
-        with _opener.open(req, timeout=TIMEOUT_SECONDS) as resp:
-            if method == "GET":
-                resp.read(512)
-            return resp.status, resp.headers.get("Location")
-    except urllib.error.HTTPError as exc:
-        return exc.code, exc.headers.get("Location") if exc.headers else None
+def _fetch(url: str, method: str, ip: str) -> tuple[int, str | None]:
+    code, headers, _ = pinned_request(url, ip, method=method, headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
+                                      timeout=TIMEOUT_SECONDS, max_bytes=512)
+    return code, headers.get("location")
 
 
 def check_link(url: str, fetch: Fetcher = _fetch, resolver: Resolver = _default_resolver) -> LinkResult:
@@ -53,13 +41,13 @@ def check_link(url: str, fetch: Fetcher = _fetch, resolver: Resolver = _default_
     redirected = False
     for _ in range(MAX_REDIRECTS + 1):
         try:
-            validate_public_url(current, resolver)
+            ip = resolve_public_url(current, resolver)
         except UnsafeURLError as exc:
             return LinkResult("blocked", None, current, str(exc))
         try:
-            code, location = fetch(current, "HEAD")
+            code, location = fetch(current, "HEAD", ip)
             if code in (403, 405, 501):  # many sites reject HEAD; retry with GET
-                code, location = fetch(current, "GET")
+                code, location = fetch(current, "GET", ip)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             return LinkResult("broken", None, current, f"Could not connect: {getattr(exc, 'reason', exc)}")
         if code in (301, 302, 303, 307, 308) and location:

@@ -6,7 +6,7 @@ PUBLIC = lambda host: ["93.184.215.14"]  # noqa: E731
 def fetcher(responses):
     calls = []
 
-    def fetch(url, method):
+    def fetch(url, method, ip=None):
         calls.append((url, method))
         r = responses[(url, method)] if (url, method) in responses else responses[url]
         if isinstance(r, Exception):
