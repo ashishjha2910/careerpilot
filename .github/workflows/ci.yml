@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 4 * * 1"  # weekly, so newly published advisories show up even without a push
 
 permissions:
   contents: read
@@ -70,3 +72,20 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+
+  audit:
+    name: Dependency audit (pip-audit + npm audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python dependencies (known vulnerabilities)
+        run: pipx run pip-audit -r backend/requirements.txt
+      - name: npm production dependencies (high or critical)
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
