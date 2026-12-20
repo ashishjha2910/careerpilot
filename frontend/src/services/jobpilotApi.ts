@@ -1,4 +1,10 @@
 import { api, buildUrl } from "./api";
+
+/** How often, and for how long, the UI polls a background Gmail sync. */
+export const SYNC_POLL_MS = 1500;
+export const SYNC_POLL_LIMIT_MS = 15 * 60_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 import type {
   Application, Board, GmailStatus, GmailSync, ImportInput, ImportResult, JobDetail, JobFilters, JobPage, Resume, ResumeEdit,
   ResumeListItem, TrackerStatus, TriageStatus,
@@ -15,7 +21,18 @@ export const jobpilotApi = {
   gmail: () => api<GmailStatus>("/integrations/gmail"),
   gmailConnect: () => api<{ authorization_url: string }>("/integrations/gmail/connect", { method: "POST" }),
   gmailDisconnect: () => api<void>("/integrations/gmail/disconnect", { method: "POST" }),
-  gmailSync: (days = 14) => api<GmailSync>("/integrations/gmail/sync", { method: "POST", body: { days } }),
+  gmailStartSync: (days = 14) => api<GmailSync>("/integrations/gmail/sync", { method: "POST", body: { days } }),
+  gmailSyncStatus: (id: string) => api<GmailSync>(`/integrations/gmail/syncs/${id}`),
+  /** Start a sync (it runs on the server in the background) and resolve once it has finished. */
+  gmailSync: async (days = 14, pollMs = SYNC_POLL_MS): Promise<GmailSync> => {
+    let current = await jobpilotApi.gmailStartSync(days);
+    const giveUpAt = Date.now() + SYNC_POLL_LIMIT_MS;
+    while (current.status === "running" && Date.now() < giveUpAt) {
+      await sleep(pollMs);
+      current = await jobpilotApi.gmailSyncStatus(current.id);
+    }
+    return current;
+  },
 
   listResumes: (jobId?: string) => api<ResumeListItem[]>("/resumes", { query: { job_id: jobId } }),
   getResume: (id: string) => api<Resume>(`/resumes/${id}`),

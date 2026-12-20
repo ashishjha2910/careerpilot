@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Query, Request, status
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import Field
 
@@ -43,7 +43,7 @@ from app.schemas.jobpilot import (
     TriageIn,
 )
 from app.services.applications import ApplicationService
-from app.services.gmail import GmailService
+from app.services.gmail import GmailService, run_sync_in_background
 from app.services.jobs import JobService
 from app.services.resumes import ResumeService
 
@@ -161,12 +161,20 @@ def gmail_disconnect(current: Current, db: DB, settings: AppSettings, client: Cl
     db.commit()
 
 
-@router.post("/integrations/gmail/sync", response_model=GmailSyncOut, summary="Scan recent job-alert emails")
-def gmail_sync(current: Current, db: DB, settings: AppSettings, client: Client, body: SyncIn | None = None):
+@router.post("/integrations/gmail/sync", response_model=GmailSyncOut, status_code=status.HTTP_202_ACCEPTED,
+             summary="Start scanning recent job-alert emails (runs in the background; poll the returned sync)")
+def gmail_sync(current: Current, db: DB, settings: AppSettings, client: Client, background: BackgroundTasks,
+               body: SyncIn | None = None):
     _limit(sync_limiter, f"sync:{current.user.id}", "sync")
-    result = GmailService(db, current.user, settings).sync((body or SyncIn()).days, client.ip)
-    db.commit()
-    return result
+    svc = GmailService(db, current.user, settings)
+    hist = svc.start_sync((body or SyncIn()).days)
+    background.add_task(run_sync_in_background, current.user.id, hist.id, settings, client.ip)
+    return svc.get_sync(hist.id)
+
+
+@router.get("/integrations/gmail/syncs/{sync_id}", response_model=GmailSyncOut, summary="Progress of one Gmail sync")
+def gmail_sync_status(sync_id: uuid.UUID, current: Current, db: DB, settings: AppSettings):
+    return GmailService(db, current.user, settings).get_sync(sync_id)
 
 
 # ===================================================================== resumes

@@ -437,3 +437,79 @@ def test_gmail_expired_state_rejected(auth_client):
         db.commit()
         assert svc.finish_connect(fake.state, "good-code", None, None) == "invalid"
         assert svc.finish_connect(None, None, "access_denied", None) == "invalid"
+
+
+# ---------------------------------------------------------------- Gmail sync runs in the background
+def _connected_gmail(settings):
+    """Connect Gmail for the owner through the fake client; returns (fake, user_id)."""
+    from app.services.gmail import GmailService
+
+    fake = FakeGmail()
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == "owner@example.com"))
+        svc = GmailService(db, user, settings, client=fake)
+        svc.start_connect(None)
+        db.commit()
+        assert svc.finish_connect(fake.state, "good-code", None, None) == "connected"
+        db.commit()
+        return fake, user.id
+
+
+def _gmail_settings():
+    return get_settings().model_copy(update={"google_client_id": "cid", "google_client_secret": "sec",
+                                             "token_encryption_key": Fernet.generate_key().decode()})
+
+
+def test_background_sync_finishes_the_started_row(auth_client):
+    from app.services.gmail import GmailService, run_sync_in_background
+
+    settings = _gmail_settings()
+    fake, uid = _connected_gmail(settings)
+    with SessionLocal() as db:
+        svc = GmailService(db, db.get(User, uid), settings, client=fake)
+        hist_id = svc.start_sync(7).id
+        assert svc.get_sync(hist_id)["status"] == "running"
+    run_sync_in_background(uid, hist_id, settings, None, client=fake)
+    with SessionLocal() as db:
+        row = db.get(EmailSyncHistory, hist_id)
+        assert row.status == "success" and row.jobs_created == 2 and row.finished_at is not None
+
+
+def test_background_sync_crash_is_recorded_not_left_running(auth_client):
+    from app.services.gmail import GmailService, run_sync_in_background
+
+    settings = _gmail_settings()
+    fake, uid = _connected_gmail(settings)
+
+    class Exploding(FakeGmail):
+        def list_alert_messages(self, *a, **k):
+            raise RuntimeError("bug")
+
+    with SessionLocal() as db:
+        hist_id = GmailService(db, db.get(User, uid), settings, client=fake).start_sync(7).id
+    run_sync_in_background(uid, hist_id, settings, None, client=Exploding())  # must not raise
+    with SessionLocal() as db:
+        row = db.get(EmailSyncHistory, hist_id)
+        assert row.status == "failed" and "unexpectedly" in row.error_message and row.finished_at is not None
+
+
+def test_sync_endpoint_returns_202_and_can_be_polled(auth_client, monkeypatch):
+    from app.api.deps import get_settings as dep_settings
+    from app.api.v1.endpoints import jobpilot
+    from app.main import app
+
+    settings = _gmail_settings()
+    _connected_gmail(settings)
+    started = []
+    monkeypatch.setattr(jobpilot, "run_sync_in_background", lambda *args: started.append(args))
+    app.dependency_overrides[dep_settings] = lambda: settings
+    try:
+        r = auth_client.post("/api/v1/integrations/gmail/sync", json={"days": 7})
+        assert r.status_code == 202 and r.json()["status"] == "running"
+        sync_id = r.json()["id"]
+        assert len(started) == 1 and str(started[0][1]) == sync_id  # handed to the background task
+        assert auth_client.get(f"/api/v1/integrations/gmail/syncs/{sync_id}").json()["status"] == "running"
+        assert auth_client.post("/api/v1/integrations/gmail/sync", json={"days": 7}).status_code == 409  # no overlap
+        assert auth_client.get(f"/api/v1/integrations/gmail/syncs/{uuid.uuid4()}").status_code == 404
+    finally:
+        app.dependency_overrides.pop(dep_settings, None)

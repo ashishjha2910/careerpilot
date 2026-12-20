@@ -10,7 +10,9 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
@@ -18,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.email_parsers import parse_alert
-from app.core.errors import ConflictError, ValidationFailedError
+from app.core.errors import ConflictError, NotFoundError, ValidationFailedError
 from app.core.security import TokenCipher, generate_token, hash_token
 from app.database.models import EmailAccount, EmailSyncHistory, OAuthState, User
 from app.integrations.gmail import ALERT_QUERY, GmailClient, GmailError, pkce_pair
@@ -68,7 +70,7 @@ class GmailService:
     # ------------------------------------------------------------------ status
     @staticmethod
     def _history(h: EmailSyncHistory) -> dict:
-        return {"status": h.status, "messages_scanned": h.messages_scanned, "jobs_found": h.jobs_found,
+        return {"id": h.id, "status": h.status, "messages_scanned": h.messages_scanned, "jobs_found": h.jobs_found,
                 "jobs_created": h.jobs_created, "duplicates_skipped": h.duplicates_skipped, "error_message": h.error_message,
                 "started_at": h.started_at, "finished_at": h.finished_at}
 
@@ -175,6 +177,12 @@ class GmailService:
         return tokens.access_token
 
     def sync(self, days: int, ip: str | None) -> dict:
+        """Start and finish a sync in this request (used by tests and scripts)."""
+        hist = self.start_sync(days)
+        return self.run_sync(hist.id, ip)
+
+    def start_sync(self, days: int) -> EmailSyncHistory:
+        """Validate and record a "running" sync. Commits so a second request sees it straight away."""
         self._require_configured()
         acc = self.account()
         if acc is None or acc.status == "disconnected":
@@ -187,7 +195,22 @@ class GmailService:
         hist = EmailSyncHistory(email_account_id=acc.id, status="running", query=f"{ALERT_QUERY} newer_than:{days}d")
         self.db.add(hist)
         self.db.commit()  # make "running" visible to a second request before the slow part starts
+        return hist
 
+    def get_sync(self, history_id: uuid.UUID) -> dict:
+        acc = self.account()
+        hist = self.db.get(EmailSyncHistory, history_id)
+        if acc is None or hist is None or hist.email_account_id != acc.id:
+            raise NotFoundError("Sync not found.")
+        return self._history(hist)
+
+    def run_sync(self, history_id: uuid.UUID, ip: str | None) -> dict:
+        """The slow part: read alert emails and ingest jobs into an already-started history row."""
+        acc = self.account()
+        hist = self.db.get(EmailSyncHistory, history_id)
+        if acc is None or hist is None or hist.email_account_id != acc.id or hist.status != "running":
+            raise NotFoundError("Sync not found.")
+        days = int(hist.query.rsplit("newer_than:", 1)[1].rstrip("d"))
         jobs = JobService(self.db, self.user, self.settings)
         try:
             token = self._access_token(acc)
@@ -217,3 +240,35 @@ class GmailService:
         self._audit("gmail.sync", acc.id, ip, status=hist.status, created=hist.jobs_created, found=hist.jobs_found)
         self.db.flush()
         return self._history(hist)
+
+
+_log = logging.getLogger("jobpilot.gmail")
+
+
+def run_sync_in_background(user_id: uuid.UUID, history_id: uuid.UUID, settings: Settings, ip: str | None,
+                           client: GmailClient | None = None, session_factory: Callable[[], Session] | None = None) -> None:
+    """Background task: finish a started sync in its own database session.
+
+    Never raises. If something unexpected breaks, the history row is marked failed instead of being left
+    "running" until it goes stale.
+    """
+    if session_factory is None:
+        from app.database.session import SessionLocal
+
+        session_factory = SessionLocal
+    with session_factory() as db:
+        try:
+            user = db.get(User, user_id)
+            if user is None:
+                return
+            GmailService(db, user, settings, client=client).run_sync(history_id, ip)
+            db.commit()
+        except Exception:
+            db.rollback()
+            _log.exception("gmail_sync_crashed")
+            hist = db.get(EmailSyncHistory, history_id)
+            if hist is not None and hist.status == "running":
+                hist.status = "failed"
+                hist.error_message = "The sync stopped unexpectedly. Try again in a few minutes."
+                hist.finished_at = datetime.now(UTC)
+                db.commit()

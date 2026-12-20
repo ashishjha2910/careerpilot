@@ -270,6 +270,7 @@ class GmailConnectOut(BaseModel):
 
 
 class GmailSyncOut(BaseModel):
+    id: uuid.UUID
     status: str
     messages_scanned: int
     jobs_found: int

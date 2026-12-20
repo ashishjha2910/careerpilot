@@ -145,6 +145,7 @@ export type BoardCard =
 export interface Board { columns: { key: string; title: string; items: BoardCard[] }[] }
 
 export interface GmailSync {
+  id: string;
   status: "running" | "success" | "partial" | "failed";
   messages_scanned: number; jobs_found: number; jobs_created: number; duplicates_skipped: number;
   error_message: string | null; started_at: string; finished_at: string | null;

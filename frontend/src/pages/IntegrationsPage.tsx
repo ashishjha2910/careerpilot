@@ -74,7 +74,9 @@ function GmailPanel() {
             <div className="flex flex-wrap gap-2">
               <Button loading={sync.isPending}
                 onClick={() => sync.mutate(undefined, {
-                  onSuccess: (r) => (r.status === "success" ? toast.success(`${r.jobs_created} new jobs from ${r.messages_scanned} emails.`) : toast.warning(r.error_message ?? "Sync had problems.")),
+                  onSuccess: (r) => (r.status === "success" ? toast.success(`${r.jobs_created} new jobs from ${r.messages_scanned} emails.`)
+                    : r.status === "running" ? toast.info("Still syncing in the background. Check back in a few minutes.")
+                    : toast.warning(r.error_message ?? "Sync had problems.")),
                   onError: fail,
                 })}>
                 <RefreshCw /> Sync last 14 days

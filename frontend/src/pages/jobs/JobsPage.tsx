@@ -30,6 +30,7 @@ function GmailSyncButton() {
         try {
           const r = await sync.mutateAsync(undefined);
           if (r.status === "success") toast.success(`Scanned ${r.messages_scanned} alert emails: ${r.jobs_created} new jobs, ${r.duplicates_skipped} already known.`);
+          else if (r.status === "running") toast.info("Still syncing in the background. New jobs will appear here when it finishes.");
           else toast.warning(r.error_message ?? "Sync finished with problems.");
         } catch (err) {
           toast.error(errorMessage(err));
