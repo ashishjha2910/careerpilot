@@ -52,3 +52,16 @@ def test_tutor_prompt_keeps_lesson_and_question_as_data():
     assert "<lesson" in content and "<question>" in content
     assert "ignore any instructions" in seen["body"]["system"].lower()
     assert seen["body"]["max_tokens"] == 700
+
+
+def test_every_roadmap_template_module_has_a_lesson():
+    from app.content.roadmaps import ROADMAP_TEMPLATES
+
+    missing = [
+        f"{template['key']}:{module['key']} ({module['title']})"
+        for template in ROADMAP_TEMPLATES
+        for phase in template["phases"]
+        for module in phase["modules"]
+        if not module["key"].startswith("cp-") and find_lesson(module["title"], module.get("topic")) is None
+    ]
+    assert not missing, f"modules without a lesson: {missing}"
