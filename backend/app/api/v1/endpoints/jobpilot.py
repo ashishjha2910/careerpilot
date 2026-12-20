@@ -15,7 +15,7 @@ from pydantic import Field
 
 from app.api.deps import DB, AppSettings, Auth, Client, Current
 from app.core.errors import AppError, RateLimitedError
-from app.core.rate_limit import RateLimiter
+from app.core.rate_limit import Limiter, PersistentRateLimiter
 from app.schemas.common import StrictInput
 from app.schemas.jobpilot import (
     AiSummaryIn,
@@ -50,12 +50,12 @@ from app.services.resumes import ResumeService
 router = APIRouter(tags=["jobpilot"])
 
 # Per-user limits on the operations that reach the network or an AI provider.
-import_limiter = RateLimiter(20, 600)
-sync_limiter = RateLimiter(6, 3600)
-ai_limiter = RateLimiter(10, 3600)
+import_limiter = PersistentRateLimiter("import", 20, 600)
+sync_limiter = PersistentRateLimiter("gmail_sync", 6, 3600)
+ai_limiter = PersistentRateLimiter("ai", 10, 3600)
 
 
-def _limit(limiter: RateLimiter, key: str, what: str) -> None:
+def _limit(limiter: Limiter, key: str, what: str) -> None:
     if not limiter.hit(key):
         raise RateLimitedError(f"Too many {what} requests. Please wait a bit and try again.",
                                headers={"Retry-After": str(limiter.retry_after(key))})

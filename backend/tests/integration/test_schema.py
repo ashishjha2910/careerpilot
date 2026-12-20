@@ -85,6 +85,17 @@ def test_0005_downgrade_maps_new_statuses(engine):
         conn.execute(text("UPDATE jobs SET status = 'withdrawn' WHERE title = 'Saved one'"))
 
 
+def test_0006_downgrade_removes_only_rate_limit_table(engine):
+    cfg = alembic_config()
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO rate_limit_hits (bucket, key) VALUES ('login', '203.0.113.7')"))
+    command.downgrade(cfg, "0005_jobpilot")
+    tables = inspect(engine).get_table_names()
+    assert "rate_limit_hits" not in tables and "oauth_states" in tables
+    command.upgrade(cfg, "head")
+    assert "rate_limit_hits" in inspect(engine).get_table_names()
+
+
 def test_reference_sources_seeded(engine):
     with engine.connect() as conn:
         keys = {r[0] for r in conn.execute(text("SELECT key FROM job_sources"))}

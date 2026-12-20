@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import AuthenticationError, ConflictError, PermissionDeniedError, RateLimitedError
-from app.core.rate_limit import RateLimiter
+from app.core.rate_limit import Limiter
 from app.core.security import dummy_verify, generate_token, hash_password, hash_token, tokens_match, verify_password
 from app.database.models import User, UserSession
 from app.repositories.profiles import ProfileRepository
@@ -43,7 +43,7 @@ def _now() -> datetime:
 
 
 class AuthService:
-    def __init__(self, db: Session, settings: Settings, limiter: RateLimiter):
+    def __init__(self, db: Session, settings: Settings, limiter: Limiter):
         self.db = db
         self.settings = settings
         self.limiter = limiter

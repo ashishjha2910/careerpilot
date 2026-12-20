@@ -8,7 +8,7 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.rate_limit import RateLimiter
+from app.core.rate_limit import PersistentRateLimiter
 from app.database.models import User, UserSession
 from app.database.session import get_db
 from app.services.auth import AuthService, ClientInfo
@@ -16,7 +16,7 @@ from app.services.auth import AuthService, ClientInfo
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 _settings = get_settings()
-login_limiter = RateLimiter(_settings.login_rate_limit, _settings.login_rate_window_seconds)
+login_limiter = PersistentRateLimiter("login", _settings.login_rate_limit, _settings.login_rate_window_seconds)
 
 DB = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
