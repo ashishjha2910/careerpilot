@@ -1,10 +1,15 @@
+from alembic.script import ScriptDirectory
+
+from tests.integration.conftest import alembic_config
+
+
 def test_health_reports_database_and_migration(client):
     r = client.get("/api/v1/health")
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok"
     assert body["database"]["status"] == "ok"
-    assert body["migration_revision"] == "0005_jobpilot"
+    assert body["migration_revision"] == ScriptDirectory.from_config(alembic_config()).get_current_head()
     assert r.headers["X-Request-ID"]
     assert r.headers["X-Content-Type-Options"] == "nosniff"
 
