@@ -6,7 +6,12 @@ from typing import Literal
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import DB, AppSettings, Client, Current
+from app.api.v1.endpoints.jobpilot import _limit, ai_limiter
+from app.core.errors import ValidationFailedError
+from app.integrations.llm import LLMClient, LLMError
 from app.schemas.interview import (
+    AiFeedbackIn,
+    AiFeedbackOut,
     AnalyticsOut,
     AnswersIn,
     AttemptPage,
@@ -23,6 +28,7 @@ from app.schemas.interview import (
     SessionStatus,
     TopicsOut,
 )
+from app.services import audit
 from app.services.interview import InterviewService
 
 router = APIRouter(prefix="/interview", tags=["interview preparation"])
@@ -122,6 +128,28 @@ def reveal(session_id: uuid.UUID, question_id: uuid.UUID, current: Current, db: 
     s = svc.reveal(session_id, question_id, bool(body and body.skip))
     db.commit()
     return svc.serialize_session(s)
+
+
+@router.post("/sessions/{session_id}/questions/{question_id}/ai-feedback", response_model=AiFeedbackOut,
+             summary="Optional: AI feedback on your mock interview answer (after you reveal the reference; nothing is saved)")
+def ai_feedback(session_id: uuid.UUID, question_id: uuid.UUID, body: AiFeedbackIn, current: Current, db: DB,
+                settings: AppSettings, client: Client):
+    a = _svc(db, current, settings).attempt_for_feedback(session_id, question_id)
+    if not settings.llm_configured:
+        raise ValidationFailedError("AI feedback is off. Set LLM_PROVIDER and LLM_API_KEY in .env to enable it.")
+    _limit(ai_limiter, f"ai:{current.user.id}", "AI")
+    q = a.question
+    reference = q.expected_answer + (f"\n\nWhy: {q.explanation}" if q.explanation else "")
+    try:
+        feedback = LLMClient(settings.llm_provider, settings.llm_api_key, settings.llm_model).interview_feedback(
+            q.question, reference, a.answer_text or "")
+    except LLMError as exc:
+        raise ValidationFailedError(str(exc)) from exc
+    audit.record(db, "interview.ai_feedback", user_id=current.user.id, entity_type="interview_session", entity_id=session_id,
+                 ip_address=client.ip, details={"question": q.catalog_key, "provider": settings.llm_provider})
+    db.commit()
+    return {"feedback": feedback, "provider": settings.llm_provider,
+            "note": "AI feedback is practice advice and can be wrong. Compare it with the reference answer; nothing was saved."}
 
 
 @router.post("/sessions/{session_id}/submit", response_model=SessionOut, summary="Finish and score on the server (idempotent)")

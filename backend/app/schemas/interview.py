@@ -11,7 +11,7 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.schemas.common import StrictInput
 
@@ -319,3 +319,21 @@ class AnalyticsOut(BaseModel):
     trend: list[TrendPoint]
     thresholds: Thresholds
     active_sessions: list[SessionListItem]
+
+
+class AiFeedbackIn(StrictInput):
+    # The learner confirms that the question, the reference answer and their own answer go to the AI provider.
+    consent_to_send: bool
+
+    @field_validator("consent_to_send")
+    @classmethod
+    def _must_consent(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("Confirm that the question, the reference answer and your answer may be sent to the AI provider.")
+        return v
+
+
+class AiFeedbackOut(BaseModel):
+    feedback: str
+    provider: str
+    note: str

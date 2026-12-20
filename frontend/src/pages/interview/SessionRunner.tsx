@@ -1,6 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, CircleSlash, Clock, Eye, Flag, ListChecks, RotateCcw, Send, ThumbsDown, ThumbsUp, XCircle,
+  ArrowLeft, ArrowRight, CheckCircle2, CircleSlash, Clock, Eye, Flag, ListChecks, RotateCcw, Send, Sparkles, ThumbsDown, ThumbsUp, XCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -9,6 +9,7 @@ import { CardSkeleton, ConfirmDialog, EmptyState, ErrorState } from "@/component
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { LessonMarkdown } from "@/components/learning/LessonMarkdown";
 import { Textarea } from "@/components/ui/input";
 import { Progress } from "@/components/ui/misc";
 import { ikeys, usePracticeSession, useSessionMutation } from "@/hooks/interview";
@@ -293,6 +294,7 @@ function MockQuestion({ s, q, onNext, last }: { s: PracticeSession; q: Attempt; 
         <>
           <Answer title="Your answer">{q.answer_text ?? <span className="italic text-muted-foreground">Skipped</span>}</Answer>
           <RevealedAnswer a={q} />
+          {q.answer_text && <AiFeedback sessionId={s.id} questionId={q.question_id} />}
           <div className="flex flex-wrap items-center gap-2">
             <span className="mr-auto text-xs text-muted-foreground">{q.self_rating ? `You rated: ${RATING_LABEL[q.self_rating]}` : "Compare honestly and rate your answer"}</span>
             {(["needs_practice", "partial", "known"] as SelfRating[]).map((r) => (
@@ -303,6 +305,42 @@ function MockQuestion({ s, q, onNext, last }: { s: PracticeSession; q: Attempt; 
         </>
       )}
     </Card>
+  );
+}
+
+/** Optional AI coaching on a written mock answer. Only offered after the reference is revealed; nothing is saved. */
+export function AiFeedback({ sessionId, questionId }: { sessionId: string; questionId: string }) {
+  const [open, setOpen] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const ask = useMutation({ mutationFn: () => interviewApi.aiFeedback(sessionId, questionId) });
+  if (!open) {
+    return (
+      <Button variant="outline" size="sm" className="self-start" onClick={() => setOpen(true)}>
+        <Sparkles /> Get AI feedback (optional)
+      </Button>
+    );
+  }
+  return (
+    <section aria-label="AI feedback" className="space-y-3 rounded-md border bg-muted/30 p-3 text-sm">
+      {ask.data ? (
+        <>
+          <LessonMarkdown body={ask.data.feedback} />
+          <p className="text-xs text-muted-foreground">{ask.data.note}</p>
+        </>
+      ) : (
+        <>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span>Send this question, the reference answer and my answer to the configured AI provider for feedback.</span>
+          </label>
+          {ask.isError && <p role="alert" className="text-destructive">{errorMessage(ask.error)}</p>}
+          <div className="flex gap-2">
+            <Button size="sm" disabled={!consent} loading={ask.isPending} onClick={() => ask.mutate()}>Get feedback</Button>
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

@@ -27,6 +27,9 @@ export const interviewApi = {
   createSession: (body: SessionCreate) => api<PracticeSession>(`${BASE}/sessions`, { method: "POST", body }),
   listSessions: (f: SessionFilters) => api<Page<SessionListItem>>(`${BASE}/sessions`, { query: { ...f } }),
   getSession: (id: string) => api<PracticeSession>(`${BASE}/sessions/${id}`),
+  aiFeedback: (id: string, questionId: string) =>
+    api<{ feedback: string; provider: string; note: string }>(`${BASE}/sessions/${id}/questions/${questionId}/ai-feedback`,
+      { method: "POST", body: { consent_to_send: true } }),
   saveAnswers: (id: string, answers: AnswerIn[]) => api<PracticeSession>(`${BASE}/sessions/${id}/answers`, { method: "POST", body: { answers } }),
   reveal: (id: string, questionId: string, skip = false) =>
     api<PracticeSession>(`${BASE}/sessions/${id}/questions/${questionId}/reveal`, { method: "POST", body: { skip } }),

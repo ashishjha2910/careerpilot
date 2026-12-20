@@ -375,6 +375,21 @@ class InterviewService:
         self.db.flush()
         return s
 
+    def attempt_for_feedback(self, session_id: uuid.UUID, question_id: uuid.UUID) -> InterviewAttempt:
+        """The mock-interview answer the learner wants AI feedback on. Only after they wrote it and saw the reference,
+        so the AI never answers the question for them."""
+        s = self._owned(session_id)
+        if s.kind != "mock_interview":
+            raise ConflictError("AI feedback is only available for mock interview answers.")
+        a = next((x for x in s.attempts if x.question_id == question_id), None)
+        if a is None:
+            raise NotFoundError("That question isn't part of this session.")
+        if not (a.answer_text or "").strip():
+            raise ValidationFailedError("Write and save your answer first.")
+        if a.revealed_at is None:
+            raise ConflictError("Reveal the expected answer first, then ask for feedback.")
+        return a
+
     def reveal(self, session_id: uuid.UUID, question_id: uuid.UUID, skip: bool) -> InterviewSession:
         s = self._owned(session_id, for_update=True)
         now = self._require_running(s)
