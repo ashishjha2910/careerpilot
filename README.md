@@ -56,7 +56,7 @@ To try the dashboard with data: **Settings → Sample data → Load sample data*
 
 After the first setup above, you don't need a terminal:
 
-- **`Start CareerPilot.cmd`**: starts Docker if needed (Docker Desktop, or the Docker service in WSL), brings the stack up, waits until it's ready and opens http://localhost:5173.
+- **`Start CareerPilot.cmd`**: starts Docker if needed (Docker Desktop, or the Docker service in WSL), brings the stack up, waits until it's ready and opens http://localhost:5173. **Keep its window open while you use the app:** if Docker runs inside WSL, Windows shuts WSL down a few seconds after the last WSL program exits, which would stop CareerPilot too. Closing the window stops it; your data is kept.
 - **`Stop CareerPilot.cmd`**: stops the containers. Your data is kept.
 
 Tip: right-click `Start CareerPilot.cmd` → *Show more options* → *Send to* → *Desktop (create shortcut)*. On macOS/Linux use `bash scripts/start.sh` and `bash scripts/stop.sh`.

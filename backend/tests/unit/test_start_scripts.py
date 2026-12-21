@@ -79,3 +79,7 @@ def test_windows_launchers_use_crlf_and_safe_paths():
         raw = (REPO / name).read_bytes()
         assert b"\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b"")  # batch files break with bare LF
         assert b'--cd "%~dp0."' in raw  # a trailing backslash before the quote would escape it
+    start = (REPO / "Start CareerPilot.cmd").read_bytes()
+    # WSL shuts down (taking Docker with it) once no WSL program is running, so the launcher must stay attached.
+    assert start.rstrip().endswith(b"bash scripts/keepalive.sh")
+    assert start.index(b"scripts/start.sh") < start.index(b"http://localhost:5173") < start.index(b"keepalive.sh")
